@@ -1,5 +1,5 @@
 // service-worker.js — 离线缓存（缓存优先）。改动静态资源时，提升 CACHE 版本号即可触发更新。
-const CACHE = 'br-cache-v3';
+const CACHE = 'br-cache-v4';
 
 const ASSETS = [
   './',
@@ -31,6 +31,11 @@ const ASSETS = [
   './js/stats.js',
   './js/settings.js',
 ];
+
+// 允许页面催促等待中的新版本立即接管
+self.addEventListener('message', (event) => {
+  if (event.data === 'skipWaiting') self.skipWaiting();
+});
 
 self.addEventListener('install', (event) => {
   // 逐个缓存（allSettled）：单个资源 404 不会让整个预缓存失败，并记录是哪一个出错。
