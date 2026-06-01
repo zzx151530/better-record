@@ -1,0 +1,7 @@
+# 构建/测试产物（不影响应用运行）
+__pycache__/
+*.pyc
+tools/_verify_today.png
+tools/bricolage-icon.ttf
+.DS_Store
+Thumbs.db

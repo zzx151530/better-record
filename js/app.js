@@ -1,0 +1,61 @@
+// app.js — 启动、Tab 路由、FAB、Service Worker 注册、事件总线接线。
+import { seedIfNeeded } from './seed.js';
+import * as today from './today.js';
+import * as foods from './foods.js';
+import * as stats from './stats.js';
+import * as settings from './settings.js';
+import { on, EVT } from './bus.js';
+import { state } from './state.js';
+import { openRecordSheet, openFoodEditor } from './flows.js';
+
+const pages = { today, foods, stats, settings };
+
+function boot() {
+  try { seedIfNeeded(); } catch (e) { console.warn('[seed] failed', e); }
+
+  const view = document.getElementById('view');
+  for (const p of Object.values(pages)) { p.mount(view); p.setVisible(false); }
+
+  document.querySelectorAll('.tab').forEach((btn) =>
+    btn.addEventListener('click', () => show(btn.dataset.tab)));
+
+  const fab = document.getElementById('fab');
+  fab.addEventListener('click', () => {
+    if (state.activeTab === 'foods') openFoodEditor(null);
+    else openRecordSheet();
+  });
+
+  on(EVT.DATA_CHANGED, () => {
+    const p = pages[state.activeTab];
+    if (p && p.render) p.render();
+  });
+  on(EVT.NAVIGATE, (tab) => show(tab));
+
+  show('today');
+  registerSW();
+}
+
+function show(tab) {
+  if (!pages[tab]) tab = 'today';
+  state.activeTab = tab;
+  for (const [id, p] of Object.entries(pages)) p.setVisible(id === tab);
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+
+  const fab = document.getElementById('fab');
+  const showFab = tab === 'today' || tab === 'foods';
+  fab.classList.toggle('hidden', !showFab);
+  fab.setAttribute('aria-label', tab === 'foods' ? '新建食物' : '快速记录');
+
+  try { window.scrollTo(0, 0); } catch { /* noop */ }
+}
+
+function registerSW() {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js').catch((e) => console.warn('[sw] register failed', e));
+    });
+  }
+}
+
+if (document.readyState !== 'loading') boot();
+else document.addEventListener('DOMContentLoaded', boot);
