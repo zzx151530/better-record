@@ -1,5 +1,5 @@
 // service-worker.js — 离线缓存（缓存优先）。改动静态资源时，提升 CACHE 版本号即可触发更新。
-const CACHE = 'br-cache-v2';
+const CACHE = 'br-cache-v3';
 
 const ASSETS = [
   './',

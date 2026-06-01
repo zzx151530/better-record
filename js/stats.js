@@ -19,6 +19,9 @@ const METRICS = [
   { key: 'f', label: '脂肪', color: 'var(--macro-fat)' },
 ];
 
+// 固定身体信息（如有变化在此修改）
+const BODY = { heightCm: 183, age: 24, sex: 'male' };
+
 export function mount(parent) {
   root = h('section', { class: 'page', id: 'page-stats' });
   parent.appendChild(root);
@@ -33,7 +36,42 @@ export function render() {
     h('div', { class: 'page-head' }, h('h1', { class: 'page-title' }, '统计')),
     nutritionCard(),
     weightCard(),
+    bmrCard(),
   );
+}
+
+// 基础代谢 BMR ---------------------------------------------------------------
+function avgWeightLast5() {
+  const wmap = store.getWeightMap();
+  const vals = lastDays(5).map((d) => wmap[d]).filter((v) => v != null && Number.isFinite(Number(v))).map(Number);
+  if (vals.length) return { avg: vals.reduce((a, b) => a + b, 0) / vals.length, n: vals.length, fallback: false };
+  const keys = Object.keys(wmap).sort();
+  if (keys.length) return { avg: Number(wmap[keys[keys.length - 1]]), n: 1, fallback: true };
+  return null;
+}
+
+// Mifflin-St Jeor 公式
+function bmrOf(kg) {
+  const base = 10 * kg + 6.25 * BODY.heightCm - 5 * BODY.age;
+  return BODY.sex === 'male' ? base + 5 : base - 161;
+}
+
+function bmrCard() {
+  const card = h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('div', { class: 'card-title' }, '基础代谢 BMR')));
+  const w = avgWeightLast5();
+  if (!w) {
+    card.appendChild(h('div', { class: 'empty small' }, '先记录体重后自动计算'));
+    return card;
+  }
+  const bmr = round(bmrOf(w.avg));
+  card.appendChild(h('div', { class: 'bmr-row' },
+    h('span', { class: 'bmr-num' }, String(bmr)), h('span', { class: 'bmr-unit' }, ' kcal/天')));
+  const basis = w.fallback
+    ? `基于最近一次体重 ${round1(w.avg)} kg`
+    : `基于近 5 天 ${w.n} 次称重均值 ${round1(w.avg)} kg`;
+  card.appendChild(h('div', { class: 'hint' }, `${basis} · Mifflin-St Jeor · 男 ${BODY.heightCm}cm ${BODY.age}岁`));
+  return card;
 }
 
 // 营养趋势 -------------------------------------------------------------------

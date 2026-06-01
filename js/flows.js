@@ -92,6 +92,8 @@ export function openRecordSheet(opts = {}) {
   const ctrl = openSheet({ title: '选择食物', fullHeight: true });
   const search = h('input', { class: 'input search', type: 'search', placeholder: '搜索食物…', enterkeyhint: 'search' });
   const listWrap = h('div', { class: 'picker-list' });
+  const quick = h('button', { class: 'btn btn-secondary full', type: 'button' }, '⚡ 临时记录（直接记宏量）');
+  quick.addEventListener('click', () => { ctrl.close(); openQuickMacroSheet({ dateKey, meal: opts.meal }); });
   const addNew = h('button', { class: 'btn btn-secondary full', type: 'button' }, '+ 新建食物');
   addNew.addEventListener('click', () => { ctrl.close(); openFoodEditor(null, { thenRecord: { dateKey, meal: opts.meal } }); });
 
@@ -123,11 +125,87 @@ export function openRecordSheet(opts = {}) {
   search.addEventListener('input', renderList);
 
   const mountPicker = () => {
-    ctrl.bodyEl.appendChild(h('div', { class: 'picker' }, search, listWrap, addNew));
+    ctrl.bodyEl.appendChild(h('div', { class: 'picker' }, search, listWrap, quick, addNew));
     renderList();
     setTimeout(() => search.focus(), 80);
   };
   mountPicker();
+}
+
+// 临时记录：直接输入这一份的 P/C/F（不新建食物）-------------------------------
+export function openQuickMacroSheet({ dateKey, meal, entryId } = {}) {
+  dateKey = dateKey || getViewDate();
+  const editing = !!entryId;
+  let entry = null;
+  if (editing) {
+    entry = store.getDayEntries(dateKey).find((e) => e.id === entryId);
+    if (!entry) { toast('记录不存在'); return; }
+  }
+  let selectedMeal = (entry && entry.meal) || meal || smartMeal();
+
+  const nameInput = h('input', { class: 'input', type: 'text', placeholder: '名称（可选），如 外卖牛肉饭', value: entry ? (entry.name || '') : '' });
+  const mk = (v) => h('input', { class: 'input', type: 'number', inputmode: 'decimal', placeholder: '0', value: v != null ? v : '' });
+  const pIn = mk(entry && entry.p), cIn = mk(entry && entry.c), fIn = mk(entry && entry.f);
+  // kcal 视为可选「覆盖值」：编辑时仅当它与自动估算不同(即手动改过)才回填，否则留空以便随宏量重算
+  const autoK = entry ? round(kcalFromMacros(num(entry.p), num(entry.c), num(entry.f))) : null;
+  const kcalPrefill = (entry && entry.kcal != null && num(entry.kcal) !== autoK) ? entry.kcal : '';
+  const kcalIn = h('input', { class: 'input', type: 'number', inputmode: 'decimal', placeholder: '留空按 4P+4C+9F 估算', value: kcalPrefill });
+
+  const kcalOut = h('div', { class: 'qty-kcal-num' }, '0');
+  const pOut = h('span', {}, '0'), cOut = h('span', {}, '0'), fOut = h('span', {}, '0');
+  function recompute() {
+    const p = num(pIn.value), c = num(cIn.value), f = num(fIn.value);
+    const kcal = kcalIn.value.trim() === '' ? kcalFromMacros(p, c, f) : num(kcalIn.value);
+    kcalOut.textContent = fmtKcal(kcal);
+    pOut.textContent = fmtMacro(p); cOut.textContent = fmtMacro(c); fOut.textContent = fmtMacro(f);
+  }
+  [pIn, cIn, fIn, kcalIn].forEach((el) => el.addEventListener('input', recompute));
+
+  const ctrl = openSheet({ title: editing ? '编辑临时记录' : '临时记录', fullHeight: true });
+
+  const confirmBtn = h('button', { class: 'btn btn-primary full', type: 'button' }, editing ? '保存修改' : `加入${MEAL_NAME[selectedMeal]}`);
+  const mealRow = h('div', { class: 'chip-row' }, MEALS.map((m) => {
+    const chip = h('button', { class: 'chip' + (m.id === selectedMeal ? ' active' : ''), type: 'button', dataset: { meal: m.id } }, m.name);
+    chip.addEventListener('click', () => {
+      selectedMeal = m.id;
+      mealRow.querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c.dataset.meal === selectedMeal));
+      confirmBtn.textContent = editing ? '保存修改' : '加入' + (MEAL_NAME[selectedMeal] || '');
+    });
+    return chip;
+  }));
+
+  confirmBtn.addEventListener('click', () => {
+    const p = num(pIn.value), c = num(cIn.value), f = num(fIn.value);
+    const kcal = kcalIn.value.trim() === '' ? round(kcalFromMacros(p, c, f)) : num(kcalIn.value);
+    if (p === 0 && c === 0 && f === 0 && kcal === 0) { toast('请至少填写一项'); return; }
+    const snap = { name: nameInput.value.trim() || '临时记录', meal: selectedMeal, grams: null, kcal, p, c, f };
+    if (editing) { store.updateEntry(dateKey, { id: entryId, foodId: null, ...snap }); toast('已更新'); }
+    else { store.addEntry(dateKey, { id: uid(), foodId: null, ts: Date.now(), ...snap }); toast(`已加入${MEAL_NAME[selectedMeal]}`); }
+    notifyChange();
+    ctrl.close();
+  });
+
+  const delBtn = editing ? h('button', { class: 'btn btn-secondary', type: 'button' }, '删除') : null;
+  if (delBtn) delBtn.addEventListener('click', async () => {
+    const ok = await confirmDialog({ title: '删除这条记录？', okText: '删除', danger: true });
+    if (ok) { store.removeEntry(dateKey, entryId); notifyChange(); toast('已删除'); ctrl.close(); }
+  });
+
+  ctrl.bodyEl.appendChild(h('div', { class: 'qty-view' },
+    h('div', { class: 'hint' }, '直接记录这一份的营养，不会新建到食物库。热量留空将自动估算。'),
+    field('名称', nameInput),
+    h('div', { class: 'field' }, h('label', { class: 'field-label' }, '餐次'), mealRow),
+    h('div', { class: 'grid-3' }, field('蛋白 (g)', pIn), field('碳水 (g)', cIn), field('脂肪 (g)', fIn)),
+    field('热量 (kcal，可选)', kcalIn),
+    h('div', { class: 'qty-result' },
+      h('div', { class: 'qty-kcal' }, kcalOut, h('div', { class: 'qty-kcal-unit' }, 'kcal')),
+      h('div', { class: 'qty-macros' },
+        macroPill('蛋白', pOut, 'var(--macro-protein)'),
+        macroPill('碳水', cOut, 'var(--macro-carb)'),
+        macroPill('脂肪', fOut, 'var(--macro-fat)'))),
+    h('div', { class: 'qty-actions' }, delBtn, confirmBtn)));
+  recompute();
+  setTimeout(() => nameInput.focus(), 80);
 }
 
 function synthFoodFromEntry(entry) {

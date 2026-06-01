@@ -8,7 +8,7 @@ import {
 import { getViewDate, setViewDate, dayTotals, effectiveGoals, mealEntries } from './state.js';
 import { emit, EVT } from './bus.js';
 import {
-  openRecordSheet, openFoodEditor, thumbEl, saveAsTemplate, applyTemplate, copyDayToToday,
+  openRecordSheet, openFoodEditor, openQuickMacroSheet, thumbEl, saveAsTemplate, applyTemplate, copyDayToToday,
 } from './flows.js';
 
 let root = null;
@@ -249,16 +249,21 @@ function mealsSection(dateKey) {
 }
 
 function entryRow(dateKey, e) {
+  const isTemp = e.foodId == null && e.grams == null;
   const row = h('button', { class: 'entry', type: 'button' },
     thumbEl({ name: e.name, photoId: foodPhotoFor(e) }, 'thumb sm'),
     h('div', { class: 'entry-main' },
-      h('div', { class: 'entry-name' }, e.name, h('span', { class: 'entry-grams' }, `${round(e.grams)}g`)),
+      h('div', { class: 'entry-name' }, e.name,
+        isTemp ? h('span', { class: 'entry-grams temp' }, '临时') : h('span', { class: 'entry-grams' }, `${round(e.grams)}g`)),
       h('div', { class: 'entry-macros' },
         h('span', { class: 'm-p' }, `蛋${fmtMacro(e.p)}`),
         h('span', { class: 'm-c' }, `碳${fmtMacro(e.c)}`),
         h('span', { class: 'm-f' }, `脂${fmtMacro(e.f)}`))),
     h('div', { class: 'entry-kcal' }, fmtKcal(e.kcal), h('span', {}, 'kcal')));
-  row.addEventListener('click', () => openRecordSheet({ dateKey, entryId: e.id }));
+  row.addEventListener('click', () => {
+    if (isTemp) openQuickMacroSheet({ dateKey, entryId: e.id });
+    else openRecordSheet({ dateKey, entryId: e.id });
+  });
   return row;
 }
 
@@ -272,6 +277,7 @@ function openMealMenu(dateKey, mealId) {
   const mk = (label, fn) => { const b = h('button', { class: 'menu-item', type: 'button' }, label); b.onclick = () => { ctrl.close(); fn(); }; return b; };
   ctrl.bodyEl.appendChild(h('div', { class: 'menu' },
     mk('＋ 添加食物', () => openRecordSheet({ dateKey, meal: mealId })),
+    mk('⚡ 临时记录（直接记宏量）', () => openQuickMacroSheet({ dateKey, meal: mealId })),
     mk('＋ 从常用餐添加', () => applyTemplate({ dateKey, mealId })),
     mk('★ 把这一餐存为常用餐', () => saveAsTemplate({ dateKey, mealId })),
   ));
