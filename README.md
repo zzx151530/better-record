@@ -95,10 +95,29 @@ docs/ tools/     设计决策与构建脚本（部署时可不上传，但保留
 
 ---
 
-## 六、开发者备注
+## 六、GitHub 同步（可选：多设备 / 换机不丢数据）
+
+App 默认纯本地。若想把记录同步到云端、在多台设备间共享或换机不丢数据，可开启 GitHub 同步：
+
+- 你的记录存到一个**私有**仓库 `better-record-data`，公开的代码仓库不含任何个人数据。
+- 在「**设置 ▸ GitHub 同步**」里填入一个**细粒度访问令牌（PAT）**：
+  1. github.com → 头像 → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
+  2. **Repository access** 选「Only select repositories」→ 勾选 `better-record-data`
+  3. **Permissions ▸ Repository permissions ▸ Contents** 设为「**Read and write**」
+  4. 生成并复制令牌 → 粘贴到设置里 → 点「**保存并测试连接**」（显示「连接成功」即可）
+- 之后：
+  - 点「**⬆ 立即上传**」把当前数据（含照片）推到云端；点「**⬇ 从云端拉取**」用云端数据覆盖本机。
+  - 打开「**自动同步**」：数据变更约 15 秒后自动上传；每次打开 App 自动拉取较新版本（本地有未同步改动时不会被覆盖，会提示你手动拉取）。
+- **安全**：令牌只存在你本机浏览器，仅通过 HTTPS 发往 GitHub，**绝不写入仓库**；建议令牌只授权 `better-record-data` 这一个仓库。
+- **多设备建议**：以一台为主力设备；换设备时先在旧设备「上传」、再在新设备「拉取」，避免互相覆盖。
+
+> 数据在云端是一个 JSON 文件 `br-data.json`（含全部记录与照片）。首次上传前 App 会探测该文件是否存在，GitHub 返回的一次 404 属正常现象（已妥善处理）。
+
+## 七、开发者备注
 
 - **无构建步骤**：原生 HTML + CSS + ES Modules，直接部署即可，便于手改。
 - **字体自托管**：`fonts/` 内为 Google Fonts 的 latin 子集 woff2，中文走系统字体回退（PingFang SC 等），离线也不会出现方块。
 - **更新缓存**：修改任何静态文件后，把 `service-worker.js` 顶部的 `CACHE = 'br-cache-v1'` 版本号 +1（如 `v2`），用户下次联网打开即会自动更新缓存。
 - **重新生成图标/字体**：运行 `python tools/build_assets.py`（需要 `pip install fonttools brotli pillow` 与联网）。
 - **数据键**：`br_foods / br_logs / br_workout / br_weight / br_goals / br_workoutTypes / br_meals / br_meta`（localStorage）+ IndexedDB `br_images`（照片）。日期键为本地时区 `YYYY-MM-DD`。
+- **同步**：`js/sync.js` 经 GitHub Contents API 把 `{data, images}` 提交到私有库 `better-record-data` 的 `br-data.json`；同步配置存 `br_sync`（含访问令牌，**仅在本机**，切勿提交进任何仓库）。

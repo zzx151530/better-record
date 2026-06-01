@@ -321,6 +321,15 @@ h1, p { margin: 0; }
 .type-manage-actions { display: flex; gap: 2px; }
 .about-p { margin: 6px 0; font-size: 14px; }
 .goals-form { display: flex; flex-direction: column; gap: 2px; }
+.settings-card .btn.full { margin-top: 8px; }
+.sync-status { margin-top: 8px; }
+.sync-help { margin-top: 10px; }
+.sync-help summary { font-size: 13px; color: var(--accent); cursor: pointer; padding: 6px 0; list-style: none; }
+.sync-help summary::-webkit-details-marker { display: none; }
+.sync-help summary::before { content: '＋ '; }
+.sync-help[open] summary::before { content: '－ '; }
+.sync-help-body { padding-top: 4px; }
+.sync-help-body .about-p { font-size: 12.5px; color: var(--muted); }
 
 /* 体重 */
 .weight-entry { margin-bottom: 14px; }

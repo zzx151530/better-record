@@ -1,6 +1,7 @@
 // settings.js — 「设置」页：目标、训练日加成、训练类型管理、备份导入导出、关于。
 import * as store from './store.js';
 import * as idb from './idb.js';
+import * as sync from './sync.js';
 import { h, toast, confirmDialog, promptDialog } from './ui.js';
 import { num, round1, todayKey, dateKeyOf } from './util.js';
 import { emit, EVT } from './bus.js';
@@ -22,6 +23,7 @@ export function render() {
     goalsSection(),
     bonusSection(),
     typesSection(),
+    syncSection(),
     backupSection(),
     aboutSection(),
   );
@@ -181,6 +183,75 @@ async function doImport(fileInput) {
     console.warn('[import] failed', e);
     toast(e.message || '导入失败');
   }
+}
+
+// GitHub 同步 ----------------------------------------------------------------
+function syncStatusText(cfg) {
+  if (!cfg.lastSyncedAt) return '尚未同步';
+  try { return '上次同步：' + new Date(cfg.lastSyncedAt).toLocaleString('zh-CN'); }
+  catch { return '上次同步：' + cfg.lastSyncedAt; }
+}
+
+function syncSection() {
+  const cfg = sync.getConfig();
+  const tokenInput = h('input', { class: 'input', type: 'password', placeholder: '粘贴访问令牌 (github_pat_… 或 ghp_…)', value: cfg.token || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  const ownerInput = h('input', { class: 'input', type: 'text', placeholder: 'GitHub 用户名', value: cfg.owner || '' });
+  const repoInput = h('input', { class: 'input', type: 'text', placeholder: '私有数据仓库名', value: cfg.repo || '' });
+  const status = h('div', { class: 'hint sync-status' }, syncStatusText(cfg));
+
+  const sw = h('input', { type: 'checkbox', class: 'switch-input' });
+  sw.checked = !!cfg.auto;
+  const switchEl = h('span', { class: 'switch' }, sw, h('span', { class: 'switch-track' }, h('span', { class: 'switch-thumb' })));
+  sw.addEventListener('change', () => { sync.setConfig({ auto: sw.checked }); toast(sw.checked ? '已开启自动同步' : '已关闭自动同步'); });
+
+  const saveCfg = () => sync.setConfig({ token: tokenInput.value.trim(), owner: ownerInput.value.trim(), repo: repoInput.value.trim() });
+
+  const busy = (btn, label, fn) => async () => {
+    saveCfg();
+    if (!sync.isConfigured()) { toast('请先填写访问令牌与仓库'); return; }
+    const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+    try { await fn(); } catch (e) { toast((e && e.message) || '操作失败'); }
+    btn.disabled = false; btn.textContent = old;
+    status.textContent = syncStatusText(sync.getConfig());
+  };
+
+  const testBtn = h('button', { class: 'btn btn-secondary full', type: 'button' }, '保存并测试连接');
+  testBtn.onclick = async () => {
+    saveCfg();
+    testBtn.disabled = true; const old = testBtn.textContent; testBtn.textContent = '测试中…';
+    const r = await sync.testConnection();
+    testBtn.disabled = false; testBtn.textContent = old;
+    toast(r.ok ? '连接成功 ✓' : ('连接失败：' + r.msg));
+  };
+
+  const pushBtn = h('button', { class: 'btn btn-primary full', type: 'button' }, '⬆ 立即上传到 GitHub');
+  pushBtn.onclick = busy(pushBtn, '上传中…', async () => { await sync.pushNow(); toast('已上传到云端 ✓'); });
+
+  const pullBtn = h('button', { class: 'btn btn-secondary full', type: 'button' }, '⬇ 从云端拉取（覆盖本地）');
+  pullBtn.onclick = async () => {
+    saveCfg();
+    if (!sync.isConfigured()) { toast('请先填写访问令牌与仓库'); return; }
+    const ok = await confirmDialog({ title: '从云端拉取？', message: '将用云端数据覆盖本机当前数据（含照片），确定继续？', okText: '拉取并覆盖', danger: true });
+    if (!ok) return;
+    const old = pullBtn.textContent; pullBtn.disabled = true; pullBtn.textContent = '拉取中…';
+    try { await sync.pullNow(); toast('已从云端恢复 ✓'); } // 应用后会自动重渲染本页
+    catch (e) { toast((e && e.message) || '拉取失败'); pullBtn.disabled = false; pullBtn.textContent = old; }
+  };
+
+  return card('GitHub 同步',
+    h('div', { class: 'hint' }, '把记录同步到你的私有仓库，多设备/换机不丢数据。令牌只存在本机，仅发往 GitHub，绝不写入仓库。'),
+    field('访问令牌 (PAT)', tokenInput),
+    h('div', { class: 'grid-2' }, field('用户名', ownerInput), field('数据仓库', repoInput)),
+    h('label', { class: 'switch-row' }, h('span', {}, '自动同步'), switchEl),
+    h('div', { class: 'hint' }, '开启后：变更约 15 秒后自动上传；每次打开 App 自动拉取较新版本（本地有未同步改动时不会覆盖）。'),
+    testBtn, pushBtn, pullBtn, status,
+    h('details', { class: 'sync-help' },
+      h('summary', {}, '如何获取访问令牌 (PAT)？'),
+      h('div', { class: 'sync-help-body' },
+        h('p', { class: 'about-p' }, '1) github.com → 头像 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token'),
+        h('p', { class: 'about-p' }, '2) Repository access 选「Only select repositories」，勾选 better-record-data'),
+        h('p', { class: 'about-p' }, '3) Permissions → Repository permissions → Contents 设为「Read and write」'),
+        h('p', { class: 'about-p' }, '4) 生成并复制令牌，粘贴到上面，点「保存并测试连接」'))));
 }
 
 // 关于 -----------------------------------------------------------------------

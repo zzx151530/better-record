@@ -7,6 +7,7 @@ import * as settings from './settings.js';
 import { on, EVT } from './bus.js';
 import { state } from './state.js';
 import { openRecordSheet, openFoodEditor } from './flows.js';
+import * as sync from './sync.js';
 
 const pages = { today, foods, stats, settings };
 
@@ -33,6 +34,9 @@ function boot() {
 
   show('today');
   registerSW();
+
+  // 可选的 GitHub 同步：接线自动同步 + 打开时尝试拉取较新数据
+  try { sync.initAutoSync(); sync.autoPullOnLoad(); } catch (e) { console.warn('[sync] init failed', e); }
 }
 
 function show(tab) {
